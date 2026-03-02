@@ -6,8 +6,6 @@
 <PageTitle>Sport Календарь</PageTitle>
 
 <div class="page-wrap">
-
-    <!-- HEADER -->
     <header class="cal-header">
         <div class="logo">
             <span class="logo-tag">Sport</span>
@@ -20,15 +18,11 @@
         </nav>
         <button class="today-btn" @onclick="GoToday">Сегодня</button>
     </header>
-
-    <!-- LEGEND -->
     <div class="legend">
         <span class="legend-item"><span class="legend-dot done"></span>Выполнено</span>
         <span class="legend-item"><span class="legend-dot pending"></span>Запланировано</span>
         <span class="legend-item"><span class="legend-dot none"></span>Нет тренировок</span>
     </div>
-
-    <!-- CALENDAR GRID -->
     <div class="cal-container">
         <div class="cal-weekdays">
             @foreach (var wd in _weekDays)
@@ -77,9 +71,6 @@
     </div>
 </div>
 
-<!-- =========================================================
-     MODAL
-     ========================================================= -->
 @if (_modalOpen)
 {
     <div class="modal-overlay" @onclick="CloseModal">
@@ -95,7 +86,6 @@
 
             <div class="modal-body">
 
-                <!-- ── Список тренировок на день ── -->
                 <div class="section-title">Тренировки</div>
 
                 @if (!_selectedDayExercises.Any())
@@ -110,7 +100,6 @@
 
                         @if (_editingId == ex.Id)
                         {
-                            <!-- РЕДАКТИРОВАНИЕ -->
                             <div class="event-edit-form">
                                 <div class="form-row">
                                     <input class="form-input" @bind="_editName" placeholder="Название тренировки" />
@@ -126,7 +115,6 @@
                         {
                             <div class="event-item @(done ? "item-done" : "item-pending")">
 
-                                <!-- Статус-кнопка -->
                                 <button class="status-toggle @(done ? "btn-done" : "btn-pending")"
                                         title="@(done ? "Отметить как не выполнено" : "Отметить как выполнено")"
                                         @onclick="() => ToggleStatusAsync(ex.Id)">
@@ -140,7 +128,6 @@
                                         <span class="event-desc">@ex.Description</span>
                                     }
 
-                                    <!-- Активности -->
                                     @if (ex.ActivityTypes?.Any() == true)
                                     {
                                         <div class="activity-chips">
@@ -162,7 +149,6 @@
                                 </div>
                             </div>
 
-                            <!-- Добавить активность к этой тренировке — 3 селекта -->
                             @if (_addActivityForId == ex.Id)
                             {
                                 <div class="activity-add-form">
@@ -218,7 +204,6 @@
 
                 <div class="modal-divider"></div>
 
-                <!-- ── Добавить новую тренировку ── -->
                 <div class="add-form">
                     <div class="add-form-title">+ Новая тренировка</div>
 
@@ -231,7 +216,6 @@
                     </div>
                     <input class="form-input desc" @bind="_newDescription" placeholder="Описание (необязательно)" />
 
-                    <!-- Активности для новой тренировки -->
                     @if (_newActivities.Any())
                     {
                         <div class="new-activities-list">
@@ -307,7 +291,6 @@
 }
 
 @code {
-    // ── Calendar state ────────────────────────────────────────
     private int _currentYear = DateTime.Today.Year;
     private int _currentMonth = DateTime.Today.Month;
     private bool _modalOpen;
@@ -316,18 +299,15 @@
     private List<Exercise> _monthExercises = new();
     private List<Exercise> _selectedDayExercises = new();
 
-    // ── New exercise form ─────────────────────────────────────
     private string _newName = "";
     private string _newDescription = "";
     private List<ActivityType> _newActivities = new();
     private bool _showNewActivityForm = false;
 
-    // ── Edit exercise ─────────────────────────────────────────
     private Guid? _editingId;
     private string _editName = "";
     private string _editDescription = "";
 
-    // ── Add activity — 3 независимых селекта ─────────────────
     private Guid? _addActivityForId;
     private List<string> _activityNames = new();
     private List<string> _unitNames = new();
@@ -341,7 +321,6 @@
         !string.IsNullOrEmpty(_selUnitName) &&
         !string.IsNullOrEmpty(_selUnitType);
 
-    // ── Calendar data ─────────────────────────────────────────
     private readonly string[] _monthNames =
         { "Январь","Февраль","Март","Апрель","Май","Июнь",
           "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь" };
@@ -356,7 +335,6 @@
     private record CalCell(DateTime Date, bool IsOtherMonth, bool IsToday, bool IsWeekend);
     private List<CalCell> _calendarCells = new();
 
-    // ── Init ──────────────────────────────────────────────────
     protected override async Task OnInitializedAsync()
     {
         BuildCalendar();
@@ -364,7 +342,6 @@
         await LoadSelectDataAsync();
     }
 
-    // ── Grid builder ──────────────────────────────────────────
     private void BuildCalendar()
     {
         _calendarCells.Clear();
@@ -397,7 +374,6 @@
     private List<Exercise> ExercisesForCell(DateTime date)
         => _monthExercises.Where(e => e.ExerciseDate?.Date == date.Date).ToList();
 
-    // ── Navigation ────────────────────────────────────────────
     private async Task PrevMonth()
     {
         if (--_currentMonth < 1) { _currentMonth = 12; _currentYear--; }
@@ -417,7 +393,6 @@
         BuildCalendar(); await LoadMonthAsync();
     }
 
-    // ── Modal ─────────────────────────────────────────────────
     private async Task OpenModal(DateTime date)
     {
         _selectedDate = date;
@@ -430,7 +405,6 @@
 
     private void CloseModal() { _modalOpen = false; CancelEdit(); }
 
-    // ── Add exercise ──────────────────────────────────────────
     private async Task AddExerciseAsync()
     {
         if (string.IsNullOrWhiteSpace(_newName)) return;
@@ -470,9 +444,6 @@
         _selUnitType = "";
     }
 
-    // ── Activity helpers ──────────────────────────────────────
-
-    /// Добавить активность из 3 селектов в список новой тренировки
     private void AppendNewActivityFromSelects()
     {
         if (!SelectsValid) return;
@@ -503,7 +474,6 @@
         ResetSelects();
     }
 
-    /// Добавить активность из 3 селектов к существующей тренировке
     private async Task AddActivityFromSelectsAsync(Guid exerciseId)
     {
         if (!SelectsValid) return;
@@ -527,7 +497,6 @@
         _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
     }
 
-    // ── Edit exercise ─────────────────────────────────────────
     private void StartEdit(Exercise ex)
     {
         _editingId = ex.Id;
@@ -549,7 +518,6 @@
 
     private void CancelEdit() => _editingId = null;
 
-    // ── Toggle status ─────────────────────────────────────────
     private async Task ToggleStatusAsync(Guid exerciseId)
     {
         await ExerciseSvc.ToggleStatusAsync(exerciseId);
@@ -557,7 +525,6 @@
         await LoadMonthAsync();
     }
 
-    // ── Delete exercise ───────────────────────────────────────
     private async Task DeleteExerciseAsync(Guid id)
     {
         await ExerciseSvc.SoftDeleteAsync(id);

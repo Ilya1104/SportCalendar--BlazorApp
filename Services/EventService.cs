@@ -5,15 +5,8 @@ using System;
 
 namespace SportCalendar.Services
 {
-    /// <summary>
-    /// CRUD-сервис для тренировок (Exercise + ActivityType + ExerciseStatus).
-    /// Scoped — один экземпляр на Blazor-сессию.
-    /// </summary>
     public class ExerciseService(CalendarDbContext db)
     {
-        // ── Read ──────────────────────────────────────────────────
-
-        /// <summary>Все тренировки за месяц с активностями и статусом.</summary>
         public async Task<List<Exercise>> GetForMonthAsync(int year, int month)
         {
             var from = new DateTime(year, month, 1);
@@ -31,7 +24,6 @@ namespace SportCalendar.Services
                            .ToListAsync();
         }
 
-        /// <summary>Все тренировки за конкретный день.</summary>
         public async Task<List<Exercise>> GetForDateAsync(DateTime date)
         {
             var d = date.Date;
@@ -46,12 +38,6 @@ namespace SportCalendar.Services
                            .ToListAsync();
         }
 
-        // ── Create ────────────────────────────────────────────────
-
-        /// <summary>
-        /// Добавить тренировку с начальным списком активностей.
-        /// Автоматически создаёт ExerciseStatus (IsCompleted = false).
-        /// </summary>
         public async Task AddAsync(Exercise exercise, List<ActivityType> activities)
         {
             exercise.Id = Guid.NewGuid();
@@ -81,9 +67,6 @@ namespace SportCalendar.Services
             await db.SaveChangesAsync();
         }
 
-        // ── Update ────────────────────────────────────────────────
-
-        /// <summary>Обновить основные данные тренировки.</summary>
         public async Task UpdateAsync(Guid id, string name, string description, DateTime? date)
         {
             var ex = await db.Exercises.FindAsync(id)
@@ -96,7 +79,6 @@ namespace SportCalendar.Services
             await db.SaveChangesAsync();
         }
 
-        /// <summary>Переключить статус выполнения тренировки.</summary>
         public async Task ToggleStatusAsync(Guid exerciseId)
         {
             var status = await db.ExerciseStatuses
@@ -123,7 +105,6 @@ namespace SportCalendar.Services
             await db.SaveChangesAsync();
         }
 
-        /// <summary>Уникальные значения ActivityName из таблицы ActivityTypes.</summary>
         public async Task<List<string>> GetActivityNamesAsync()
             => await db.ActivityTypes
                        .Where(a => a.IsActive)
@@ -133,7 +114,6 @@ namespace SportCalendar.Services
                        .AsNoTracking()
                        .ToListAsync();
 
-        /// <summary>Уникальные значения UnitName из таблицы ActivityTypes.</summary>
         public async Task<List<string>> GetUnitNamesAsync()
             => await db.ActivityTypes
                        .Where(a => a.IsActive)
@@ -143,7 +123,6 @@ namespace SportCalendar.Services
                        .AsNoTracking()
                        .ToListAsync();
 
-        /// <summary>Уникальные значения UnitType из таблицы ActivityTypes.</summary>
         public async Task<List<string>> GetUnitTypesAsync()
             => await db.ActivityTypes
                        .Where(a => a.IsActive)
@@ -153,7 +132,6 @@ namespace SportCalendar.Services
                        .AsNoTracking()
                        .ToListAsync();
 
-        /// <summary>Добавить активность к существующей тренировке.</summary>
         public async Task AddActivityAsync(Guid exerciseId, ActivityType activity)
         {
             activity.Id = Guid.NewGuid();
@@ -164,15 +142,11 @@ namespace SportCalendar.Services
             await db.SaveChangesAsync();
         }
 
-        /// <summary>Удалить активность.</summary>
         public async Task DeleteActivityAsync(Guid activityId)
             => await db.ActivityTypes
                        .Where(a => a.Id == activityId)
                        .ExecuteDeleteAsync();
 
-        // ── Delete ────────────────────────────────────────────────
-
-        /// <summary>Мягкое удаление тренировки (IsActive = false).</summary>
         public async Task SoftDeleteAsync(Guid id)
             => await db.Exercises
                        .Where(e => e.Id == id)
