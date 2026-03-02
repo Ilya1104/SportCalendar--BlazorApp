@@ -1,0 +1,567 @@
+@page "/"
+@rendermode InteractiveServer
+@inject ExerciseService ExerciseSvc
+@using SportCalendar.Domain.Entities
+
+<PageTitle>Sport Календарь</PageTitle>
+
+<div class="page-wrap">
+
+    <!-- HEADER -->
+    <header class="cal-header">
+        <div class="logo">
+            <span class="logo-tag">Sport</span>
+            <h1 class="logo-title">Тренировки</h1>
+        </div>
+        <nav class="cal-nav">
+            <button class="nav-btn" @onclick="PrevMonth">&#8249;</button>
+            <span class="month-label">@_monthNames[_currentMonth - 1] @_currentYear</span>
+            <button class="nav-btn" @onclick="NextMonth">&#8250;</button>
+        </nav>
+        <button class="today-btn" @onclick="GoToday">Сегодня</button>
+    </header>
+
+    <!-- LEGEND -->
+    <div class="legend">
+        <span class="legend-item"><span class="legend-dot done"></span>Выполнено</span>
+        <span class="legend-item"><span class="legend-dot pending"></span>Запланировано</span>
+        <span class="legend-item"><span class="legend-dot none"></span>Нет тренировок</span>
+    </div>
+
+    <!-- CALENDAR GRID -->
+    <div class="cal-container">
+        <div class="cal-weekdays">
+            @foreach (var wd in _weekDays)
+            {
+                <div class="weekday @(wd.IsWeekend ? "weekend" : "")">@wd.Name</div>
+            }
+        </div>
+
+        <div class="cal-grid">
+            @foreach (var cell in _calendarCells)
+            {
+                var cellExercises = ExercisesForCell(cell.Date);
+                var allDone = cellExercises.Any() && cellExercises.All(e => e.ExerciseStatus?.IsCompleted == true);
+                var hasPending = cellExercises.Any(e => e.ExerciseStatus?.IsCompleted != true);
+
+                <div class="day-cell
+                                @(cell.IsOtherMonth ? "other-month" : "")
+                                @(cell.IsToday ? "today" : "")
+                                @(cell.IsWeekend ? "weekend" : "")
+                                @(allDone ? "all-done" : "")
+                                @(hasPending ? "has-pending" : "")"
+                     @onclick="() => OpenModal(cell.Date)">
+
+                    <div class="day-num">@cell.Date.Day</div>
+
+                    @foreach (var ex in cellExercises.Take(2))
+                    {
+                        var done = ex.ExerciseStatus?.IsCompleted == true;
+                        <div class="exercise-pill @(done ? "pill-done" : "pill-pending")" title="@ex.ExersiceName">
+                            <span class="pill-icon">@(done ? "✓" : "○")</span>
+                            @ex.ExersiceName
+                        </div>
+                    }
+                    @if (cellExercises.Count > 2)
+                    {
+                        <div class="more-events">+@(cellExercises.Count - 2) ещё</div>
+                    }
+
+                    @if (!cell.IsOtherMonth)
+                    {
+                        <div class="add-hint">+</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================
+     MODAL
+     ========================================================= -->
+@if (_modalOpen)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="modal" @onclick:stopPropagation="true">
+
+            <div class="modal-header">
+                <div class="modal-date-info">
+                    <span class="modal-dow">@_selectedDate.ToString("dddd", new System.Globalization.CultureInfo("ru-RU"))</span>
+                    <span class="modal-date-label">@_selectedDate.ToString("d MMMM yyyy", new System.Globalization.CultureInfo("ru-RU"))</span>
+                </div>
+                <button class="close-btn" @onclick="CloseModal">✕</button>
+            </div>
+
+            <div class="modal-body">
+
+                <!-- ── Список тренировок на день ── -->
+                <div class="section-title">Тренировки</div>
+
+                @if (!_selectedDayExercises.Any())
+                {
+                    <p class="no-events">Нет тренировок на этот день</p>
+                }
+                else
+                {
+                    @foreach (var ex in _selectedDayExercises)
+                    {
+                        var done = ex.ExerciseStatus?.IsCompleted == true;
+
+                        @if (_editingId == ex.Id)
+                        {
+                            <!-- РЕДАКТИРОВАНИЕ -->
+                            <div class="event-edit-form">
+                                <div class="form-row">
+                                    <input class="form-input" @bind="_editName" placeholder="Название тренировки" />
+                                </div>
+                                <input class="form-input desc" @bind="_editDescription" placeholder="Описание" />
+                                <div class="edit-actions">
+                                    <button class="save-btn" @onclick="SaveEditAsync">Сохранить</button>
+                                    <button class="cancel-btn" @onclick="CancelEdit">Отмена</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="event-item @(done ? "item-done" : "item-pending")">
+
+                                <!-- Статус-кнопка -->
+                                <button class="status-toggle @(done ? "btn-done" : "btn-pending")"
+                                        title="@(done ? "Отметить как не выполнено" : "Отметить как выполнено")"
+                                        @onclick="() => ToggleStatusAsync(ex.Id)">
+                                    @(done ? "✓" : "○")
+                                </button>
+
+                                <div class="event-info">
+                                    <span class="event-name @(done ? "name-done" : "")">@ex.ExersiceName</span>
+                                    @if (!string.IsNullOrEmpty(ex.Description))
+                                    {
+                                        <span class="event-desc">@ex.Description</span>
+                                    }
+
+                                    <!-- Активности -->
+                                    @if (ex.ActivityTypes?.Any() == true)
+                                    {
+                                        <div class="activity-chips">
+                                            @foreach (var act in ex.ActivityTypes.Where(a => a.IsActive))
+                                            {
+                                                <span class="activity-chip">
+                                                    @act.ActivityName
+                                                    <span class="chip-unit">(@act.UnitName / @act.UnitType)</span>
+                                                    <button class="chip-del" @onclick="() => DeleteActivityAsync(act.Id)" title="Удалить активность">✕</button>
+                                                </span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="item-actions">
+                                    <button class="icon-btn edit-icon" @onclick="() => StartEdit(ex)" title="Редактировать">✎</button>
+                                    <button class="icon-btn del-icon" @onclick="() => DeleteExerciseAsync(ex.Id)" title="Удалить">✕</button>
+                                </div>
+                            </div>
+
+                            <!-- Добавить активность к этой тренировке — 3 селекта -->
+                            @if (_addActivityForId == ex.Id)
+                            {
+                                <div class="activity-add-form">
+                                    <div class="three-selects">
+                                        <div class="select-group">
+                                            <label class="select-label">Упражнение</label>
+                                            <select class="form-select" @bind="_selActivityName">
+                                                <option value="">— название —</option>
+                                                @foreach (var n in _activityNames)
+                                                {
+                                                    <option value="@n">@n</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="select-group">
+                                            <label class="select-label">Единица</label>
+                                            <select class="form-select" @bind="_selUnitName">
+                                                <option value="">— ед. —</option>
+                                                @foreach (var n in _unitNames)
+                                                {
+                                                    <option value="@n">@n</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="select-group">
+                                            <label class="select-label">Тип</label>
+                                            <select class="form-select" @bind="_selUnitType">
+                                                <option value="">— тип —</option>
+                                                @foreach (var n in _unitTypes)
+                                                {
+                                                    <option value="@n">@n</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="edit-actions" style="margin-top:10px">
+                                        <button class="save-btn"
+                                                @onclick="() => AddActivityFromSelectsAsync(ex.Id)"
+                                                disabled="@(!SelectsValid)">
+                                            Добавить
+                                        </button>
+                                        <button class="cancel-btn" @onclick="CancelAddActivity">Отмена</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="add-activity-btn" @onclick="() => BeginAddActivity(ex.Id)">+ Активность</button>
+                            }
+                        }
+                    }
+                }
+
+                <div class="modal-divider"></div>
+
+                <!-- ── Добавить новую тренировку ── -->
+                <div class="add-form">
+                    <div class="add-form-title">+ Новая тренировка</div>
+
+                    <div class="form-row">
+                        <input class="form-input"
+                               @bind="_newName"
+                               @bind:event="oninput"
+                               placeholder="Название тренировки..."
+                               @onkeydown="HandleEnterAsync" />
+                    </div>
+                    <input class="form-input desc" @bind="_newDescription" placeholder="Описание (необязательно)" />
+
+                    <!-- Активности для новой тренировки -->
+                    @if (_newActivities.Any())
+                    {
+                        <div class="new-activities-list">
+                            @foreach (var na in _newActivities)
+                            {
+                                <span class="activity-chip">
+                                    @na.ActivityName
+                                    <span class="chip-unit">(@na.UnitName / @na.UnitType)</span>
+                                    <button class="chip-del" @onclick="() => _newActivities.Remove(na)">✕</button>
+                                </span>
+                            }
+                        </div>
+                    }
+
+                    @if (_showNewActivityForm)
+                    {
+                        <div class="activity-add-form">
+                            <div class="three-selects">
+                                <div class="select-group">
+                                    <label class="select-label">Упражнение</label>
+                                    <select class="form-select" @bind="_selActivityName">
+                                        <option value="">— название —</option>
+                                        @foreach (var n in _activityNames)
+                                        {
+                                            <option value="@n">@n</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="select-group">
+                                    <label class="select-label">Единица</label>
+                                    <select class="form-select" @bind="_selUnitName">
+                                        <option value="">— ед. —</option>
+                                        @foreach (var n in _unitNames)
+                                        {
+                                            <option value="@n">@n</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="select-group">
+                                    <label class="select-label">Тип</label>
+                                    <select class="form-select" @bind="_selUnitType">
+                                        <option value="">— тип —</option>
+                                        @foreach (var n in _unitTypes)
+                                        {
+                                            <option value="@n">@n</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="edit-actions" style="margin-top:10px">
+                                <button class="save-btn"
+                                        @onclick="AppendNewActivityFromSelects"
+                                        disabled="@(!SelectsValid)">
+                                    Добавить
+                                </button>
+                                <button class="cancel-btn" @onclick="() => { _showNewActivityForm = false; ResetSelects(); }">Отмена</button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="add-activity-btn" @onclick="() => { _showNewActivityForm = true; ResetSelects(); }">+ Добавить активность</button>
+                    }
+
+                    <button class="add-btn" @onclick="AddExerciseAsync" disabled="@string.IsNullOrWhiteSpace(_newName)">
+                        Создать тренировку
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // ── Calendar state ────────────────────────────────────────
+    private int _currentYear = DateTime.Today.Year;
+    private int _currentMonth = DateTime.Today.Month;
+    private bool _modalOpen;
+    private DateTime _selectedDate;
+
+    private List<Exercise> _monthExercises = new();
+    private List<Exercise> _selectedDayExercises = new();
+
+    // ── New exercise form ─────────────────────────────────────
+    private string _newName = "";
+    private string _newDescription = "";
+    private List<ActivityType> _newActivities = new();
+    private bool _showNewActivityForm = false;
+
+    // ── Edit exercise ─────────────────────────────────────────
+    private Guid? _editingId;
+    private string _editName = "";
+    private string _editDescription = "";
+
+    // ── Add activity — 3 независимых селекта ─────────────────
+    private Guid? _addActivityForId;
+    private List<string> _activityNames = new();
+    private List<string> _unitNames = new();
+    private List<string> _unitTypes = new();
+    private string _selActivityName = "";
+    private string _selUnitName = "";
+    private string _selUnitType = "";
+
+    private bool SelectsValid =>
+        !string.IsNullOrEmpty(_selActivityName) &&
+        !string.IsNullOrEmpty(_selUnitName) &&
+        !string.IsNullOrEmpty(_selUnitType);
+
+    // ── Calendar data ─────────────────────────────────────────
+    private readonly string[] _monthNames =
+        { "Январь","Февраль","Март","Апрель","Май","Июнь",
+          "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь" };
+
+    private record WeekDayHeader(string Name, bool IsWeekend);
+    private readonly WeekDayHeader[] _weekDays =
+    {
+        new("Пн",false),new("Вт",false),new("Ср",false),
+        new("Чт",false),new("Пт",false),new("Сб",true),new("Вс",true)
+    };
+
+    private record CalCell(DateTime Date, bool IsOtherMonth, bool IsToday, bool IsWeekend);
+    private List<CalCell> _calendarCells = new();
+
+    // ── Init ──────────────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        BuildCalendar();
+        await LoadMonthAsync();
+        await LoadSelectDataAsync();
+    }
+
+    // ── Grid builder ──────────────────────────────────────────
+    private void BuildCalendar()
+    {
+        _calendarCells.Clear();
+        var today = DateTime.Today;
+        var firstDay = new DateTime(_currentYear, _currentMonth, 1);
+        int offset = ((int)firstDay.DayOfWeek + 6) % 7;
+        int days = DateTime.DaysInMonth(_currentYear, _currentMonth);
+        int total = (int)Math.Ceiling((offset + days) / 7.0) * 7;
+
+        for (int i = 0; i < total; i++)
+        {
+            var d = firstDay.AddDays(i - offset);
+            bool other = d.Month != _currentMonth;
+            bool td = d == today;
+            bool wknd = d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+            _calendarCells.Add(new CalCell(d, other, td, wknd));
+        }
+    }
+
+    private async Task LoadMonthAsync()
+        => _monthExercises = await ExerciseSvc.GetForMonthAsync(_currentYear, _currentMonth);
+
+    private async Task LoadSelectDataAsync()
+    {
+        _activityNames = await ExerciseSvc.GetActivityNamesAsync();
+        _unitNames = await ExerciseSvc.GetUnitNamesAsync();
+        _unitTypes = await ExerciseSvc.GetUnitTypesAsync();
+    }
+
+    private List<Exercise> ExercisesForCell(DateTime date)
+        => _monthExercises.Where(e => e.ExerciseDate?.Date == date.Date).ToList();
+
+    // ── Navigation ────────────────────────────────────────────
+    private async Task PrevMonth()
+    {
+        if (--_currentMonth < 1) { _currentMonth = 12; _currentYear--; }
+        BuildCalendar(); await LoadMonthAsync();
+    }
+
+    private async Task NextMonth()
+    {
+        if (++_currentMonth > 12) { _currentMonth = 1; _currentYear++; }
+        BuildCalendar(); await LoadMonthAsync();
+    }
+
+    private async Task GoToday()
+    {
+        _currentYear = DateTime.Today.Year;
+        _currentMonth = DateTime.Today.Month;
+        BuildCalendar(); await LoadMonthAsync();
+    }
+
+    // ── Modal ─────────────────────────────────────────────────
+    private async Task OpenModal(DateTime date)
+    {
+        _selectedDate = date;
+        ResetNewForm();
+        CancelEdit();
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(date);
+        await LoadSelectDataAsync();
+        _modalOpen = true;
+    }
+
+    private void CloseModal() { _modalOpen = false; CancelEdit(); }
+
+    // ── Add exercise ──────────────────────────────────────────
+    private async Task AddExerciseAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newName)) return;
+
+        var ex = new Exercise
+        {
+            ExersiceName = _newName.Trim(),
+            Description = _newDescription.Trim(),
+            ExerciseDate = _selectedDate
+        };
+
+        await ExerciseSvc.AddAsync(ex, _newActivities.ToList());
+
+        ResetNewForm();
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+        await LoadMonthAsync();
+    }
+
+    private async Task HandleEnterAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddExerciseAsync();
+    }
+
+    private void ResetNewForm()
+    {
+        _newName = "";
+        _newDescription = "";
+        _newActivities = new();
+        _showNewActivityForm = false;
+        ResetSelects();
+    }
+
+    private void ResetSelects()
+    {
+        _selActivityName = "";
+        _selUnitName = "";
+        _selUnitType = "";
+    }
+
+    // ── Activity helpers ──────────────────────────────────────
+
+    /// Добавить активность из 3 селектов в список новой тренировки
+    private void AppendNewActivityFromSelects()
+    {
+        if (!SelectsValid) return;
+
+        if (!_newActivities.Any(a => a.ActivityName == _selActivityName && a.UnitType == _selUnitType))
+        {
+            _newActivities.Add(new ActivityType
+            {
+                ActivityName = _selActivityName,
+                UnitName = _selUnitName,
+                UnitType = _selUnitType
+            });
+        }
+
+        _showNewActivityForm = false;
+        ResetSelects();
+    }
+
+    private void BeginAddActivity(Guid exerciseId)
+    {
+        _addActivityForId = exerciseId;
+        ResetSelects();
+    }
+
+    private void CancelAddActivity()
+    {
+        _addActivityForId = null;
+        ResetSelects();
+    }
+
+    /// Добавить активность из 3 селектов к существующей тренировке
+    private async Task AddActivityFromSelectsAsync(Guid exerciseId)
+    {
+        if (!SelectsValid) return;
+
+        await ExerciseSvc.AddActivityAsync(exerciseId, new ActivityType
+        {
+            ActivityName = _selActivityName,
+            UnitName = _selUnitName,
+            UnitType = _selUnitType
+        });
+
+        _addActivityForId = null;
+        ResetSelects();
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+        await LoadMonthAsync();
+    }
+
+    private async Task DeleteActivityAsync(Guid activityId)
+    {
+        await ExerciseSvc.DeleteActivityAsync(activityId);
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+    }
+
+    // ── Edit exercise ─────────────────────────────────────────
+    private void StartEdit(Exercise ex)
+    {
+        _editingId = ex.Id;
+        _editName = ex.ExersiceName;
+        _editDescription = ex.Description;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editingId is null) return;
+        var ex = _selectedDayExercises.FirstOrDefault(e => e.Id == _editingId);
+        if (ex is null) return;
+
+        await ExerciseSvc.UpdateAsync(_editingId.Value, _editName.Trim(), _editDescription.Trim(), ex.ExerciseDate);
+        CancelEdit();
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+        await LoadMonthAsync();
+    }
+
+    private void CancelEdit() => _editingId = null;
+
+    // ── Toggle status ─────────────────────────────────────────
+    private async Task ToggleStatusAsync(Guid exerciseId)
+    {
+        await ExerciseSvc.ToggleStatusAsync(exerciseId);
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+        await LoadMonthAsync();
+    }
+
+    // ── Delete exercise ───────────────────────────────────────
+    private async Task DeleteExerciseAsync(Guid id)
+    {
+        await ExerciseSvc.SoftDeleteAsync(id);
+        _selectedDayExercises = await ExerciseSvc.GetForDateAsync(_selectedDate);
+        await LoadMonthAsync();
+    }
+}
